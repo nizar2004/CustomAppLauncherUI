@@ -1,0 +1,2287 @@
+diff --git a/applets/kickoff/ApplicationsPage.qml b/applets/kickoff/ApplicationsPage.qml
+index 76a058f..1d67811 100644
+--- a/applets/kickoff/ApplicationsPage.qml
++++ b/applets/kickoff/ApplicationsPage.qml
+@@ -7,6 +7,8 @@ pragma ComponentBehavior: Bound
+ 
+ import QtQuick
+ import QtQuick.Templates as T
++import QtQuick.Layouts
++import org.kde.plasma.components as PC3
+ import org.kde.plasma.private.kicker as Kicker
+ import org.kde.kirigami as Kirigami
+ import org.kde.plasma.plasmoid
+@@ -47,62 +49,278 @@ BasePage {
+         }
+     }
+ 
+-    sideBarComponent: KickoffListView {
+-        id: sideBar
+-        focus: true // needed for Loaders
+-        model: kickoff.rootModel
+-        isSidebar: true
+-        // needed otherwise app displayed at top-level will show a first character as group.
+-        section.property: ""
+-        delegate: KickoffListDelegate {
+-            id: sideBarDelegate
+-            width: view.availableWidth
+-            isCategoryListItem: true
+-            background: PlasmaExtras.Highlight {
+-                // I have to do this for it to actually fill the item for some reason
+-                anchors.fill: parent
+-                active: false
+-                hovered: sideBarDelegate.mouseArea.containsMouse || (flashFavoriteAnimation.running && sideBarDelegate.index === 0) || ((dropAreaLoader.item as DropArea)?.containsAcceptableDrag ?? false) || sideBarDelegate.ListView.isCurrentItem
+-                visible: !sideBarDelegate.isSeparator && hovered
+-                opacity: flashFavoriteAnimation.running && sideBarDelegate.index === 0 ? root.flashFavorite : 1
++    sideBarComponent: Rectangle {
++        id: navigationRail
++
++        color: "#0A0D13"
++        topLeftRadius: 8
++        topRightRadius: 0
++        bottomLeftRadius: 8
++        bottomRightRadius: 0
++
++        property int currentIndex: 0
++        property alias count: railList.count
++        property var model: kickoff.rootModel
++        property alias view: railList
++        property var railItems: []
++
++        implicitWidth: root.preferredSideBarWidth
++        implicitHeight: 600
++
++        function calculateTotalHeightForContentHeight(baseHeight: double): double {
++            return Math.max(baseHeight, 560)
++        }
++
++        function rebuildRailItems(): void {
++            const rm = kickoff.rootModel
++            if (!rm || rm.count === undefined) {
++                return
+             }
++            const specs = [
++                { row: 1, icon: "view-grid", title: i18nc("@title:group", "All Apps") },
++                { labels: ["office", "utilities"], icon: "applications-office-symbolic", title: i18nc("@title:group", "Office / Work") },
++                { labels: ["development"], icon: "applications-development-symbolic" },
++                { labels: ["internet"], icon: "applications-internet-symbolic" },
++                { labels: ["multimedia"], icon: "applications-multimedia-symbolic" },
++                { labels: ["graphics"], icon: "applications-graphics-symbolic" },
++                { labels: ["games"], icon: "applications-games-symbolic" },
++                { labels: ["system"], icon: "applications-system-symbolic" }
++            ]
++            const result = []
++            const used = ({})
++            for (const spec of specs) {
++                let row = spec.row
++                if (row === undefined) {
++                    for (const candidate of spec.labels) {
++                        for (let i = 0; i < rm.count; ++i) {
++                            const label = String(rm.labelForRow(i) || "").toLowerCase()
++                            if (!used[i] && label.includes(candidate)) {
++                                row = i
++                                break
++                            }
++                        }
++                        if (row !== undefined) {
++                            break
++                        }
++                    }
++                }
++                if (row === undefined || row < 0 || row >= rm.count || used[row]) {
++                    continue
++                }
++                used[row] = true
++                result.push({
++                    nativeRow: row,
++                    icon: spec.icon,
++                    title: spec.title || String(rm.labelForRow(row) || "")
++                })
++            }
++            railItems = result
++        }
+ 
+-            component FavoritesDropArea: DropArea {
+-                // should be  "as AbstractKickoffItemDelegate", but the type system gets confused when changing view style at runtime
+-                readonly property Item draggedItem: kickoff.dragSource.sourceItem
+-                readonly property bool acceptableDrag: draggedItem && !kickoff.rootModel.favoritesModel.isFavorite(draggedItem.model.favoriteId)
+-                readonly property bool containsAcceptableDrag:  acceptableDrag && containsDrag
+-                function evaluateEvent(event: DragEvent) : void {
+-                    if (acceptableDrag) {
+-                        event.accept(Qt.CopyAction)
+-                    } else {
+-                        event.accept(Qt.IgnoreAction)
++        Component.onCompleted: {
++            rebuildRailItems()
++            if (kickoff.expanded) {
++                Qt.callLater(() => kickoff.searchField?.forceActiveFocus(Qt.PopupFocusReason))
++            }
++        }
++
++        Connections {
++            target: kickoff.rootModel
++            function onRefreshed() : void {
++                navigationRail.rebuildRailItems()
++            }
++            function onCountChanged() : void {
++                navigationRail.rebuildRailItems()
++            }
++        }
++
++        Connections {
++            target: kickoff
++            function onExpandedChanged() : void {
++                if (kickoff.expanded) {
++                    navigationRail.currentIndex = 0
++                    Qt.callLater(() => kickoff.searchField?.forceActiveFocus(Qt.PopupFocusReason))
++                }
++            }
++        }
++
++        ColumnLayout {
++            anchors.fill: parent
++            anchors.topMargin: 14
++            anchors.bottomMargin: 12
++            anchors.leftMargin: 0
++            anchors.rightMargin: 0
++            spacing: 0
++
++            Item {
++                Layout.fillWidth: true
++                Layout.preferredHeight: 46
++
++                Rectangle {
++                    anchors.left: parent.left
++                    anchors.verticalCenter: parent.verticalCenter
++                    width: 3
++                    height: 20
++                    radius: width / 2
++                    color: "#8B7FD6"
++                }
++
++                Rectangle {
++                    anchors.centerIn: parent
++                    width: 42
++                    height: 42
++                    radius: 12
++                    color: "#201B30"
++                    border.color: "#4B3D6A"
++                    border.width: 1
++
++                    Image {
++                        anchors.centerIn: parent
++                        width: 25
++                        height: 25
++                        source: "archlinux.svg"
++                        sourceSize.width: 50
++                        sourceSize.height: 50
++                        fillMode: Image.PreserveAspectFit
++                        smooth: true
++                    }
++
++                    MouseArea {
++                        id: logoMouse
++                        anchors.fill: parent
++                        hoverEnabled: true
++                        cursorShape: Qt.PointingHandCursor
++                        onClicked: navigationRail.currentIndex = 0
+                     }
++
++                    PC3.ToolTip.text: i18n("Favorites")
++                    PC3.ToolTip.delay: Kirigami.Units.toolTipDelay
++                    PC3.ToolTip.visible: logoMouse.containsMouse
+                 }
+             }
+ 
+-            Loader {
+-                id: dropAreaLoader
+-                anchors.fill: parent
+-                active: sideBarDelegate.index === 0 && !!kickoff.dragSource.sourceItem
+-                sourceComponent: FavoritesDropArea {
+-                    onPositionChanged: event => evaluateEvent(event)
+-                    onEntered: event =>  evaluateEvent(event)
+-                    onDropped: event => {
+-                        if (acceptableDrag && !sideBarDelegate.ListView.isCurrentItem) {
+-                            kickoff.rootModel.favoritesModel.addFavorite(draggedItem.model.favoriteId, sideBar.model.favoritesModel.count)
+-                            event.accept(Qt.CopyAction)
+-                        } else {
+-                            event.accept(Qt.IgnoreAction)
+-                        }
++            Item {
++                Layout.fillWidth: true
++                Layout.preferredHeight: 6
++            }
++
++            ListView {
++                id: railList
++                Layout.fillWidth: true
++                Layout.fillHeight: true
++                Layout.minimumHeight: 0
++                clip: true
++                interactive: false
++                boundsBehavior: Flickable.StopAtBounds
++                spacing: 2
++                model: navigationRail.railItems
++
++                delegate: Item {
++                    id: railDelegate
++                    required property var modelData
++                    required property int index
++
++                    width: railList.width
++                    height: 46
++
++                    readonly property bool active: navigationRail.currentIndex === modelData.nativeRow
++
++                    Rectangle {
++                        anchors.centerIn: parent
++                        width: 40
++                        height: 40
++                        radius: 12
++                        color: railDelegate.active
++                            ? "#2A2445"
++                            : (railMouse.containsMouse ? "#161C26" : "transparent")
++                        border.color: railDelegate.active ? "#4D3E73" : "transparent"
++                        border.width: 1
++                    }
++
++                    Rectangle {
++                        visible: railDelegate.active
++                        anchors.left: parent.left
++                        anchors.verticalCenter: parent.verticalCenter
++                        width: 3
++                        height: 20
++                        radius: width / 2
++                        color: "#8B7FD6"
++                    }
++
++                    Kirigami.Icon {
++                        anchors.centerIn: parent
++                        width: 22
++                        height: 22
++                        source: railDelegate.modelData.icon
++                        color: railDelegate.active ? "#C9B8FF" : "#A6AEBB"
++                        animated: false
++                    }
++
++                    MouseArea {
++                        id: railMouse
++                        anchors.fill: parent
++                        hoverEnabled: true
++                        cursorShape: Qt.PointingHandCursor
++                        onClicked: navigationRail.currentIndex = railDelegate.modelData.nativeRow
+                     }
++
++                    PC3.ToolTip.text: railDelegate.modelData.title
++                    PC3.ToolTip.delay: Kirigami.Units.toolTipDelay
++                    PC3.ToolTip.visible: railMouse.containsMouse
+                 }
+             }
++
++            PC3.ToolButton {
++                id: settingsButton
++                Layout.alignment: Qt.AlignHCenter
++                Layout.preferredWidth: 42
++                Layout.preferredHeight: 42
++                icon.name: "configure"
++                icon.width: 21
++                icon.height: 21
++                icon.color: settingsButton.hovered ? "#C9B8FF" : "#A6AEBB"
++                text: i18nc("@action:button", "Configure Kickoff")
++                display: PC3.AbstractButton.IconOnly
++                onClicked: configureAction?.trigger()
++
++                background: Rectangle {
++                    radius: 12
++                    color: settingsButton.hovered ? "#161C26" : "transparent"
++                    border.color: settingsButton.hovered ? "#2D3442" : "transparent"
++                    border.width: 1
++                }
++
++                PC3.ToolTip.text: text
++                PC3.ToolTip.delay: Kirigami.Units.toolTipDelay
++                PC3.ToolTip.visible: hovered
++
++                property var configureAction: null
++                Component.onCompleted: configureAction = Plasmoid.internalAction("configure")
++            }
+         }
+     }
+ 
+-    contentAreaComponent: VerticalStackView {
+-        id: stackView
++    contentAreaComponent: ColumnLayout {
++        id: centerColumn
++        property alias currentItem: stackView.currentItem
++        spacing: 14
++
++        Header {
++            id: searchField
++            Layout.fillWidth: true
++            Layout.leftMargin: 20
++            Layout.rightMargin: 20
++            Layout.topMargin: 16
++            Layout.preferredHeight: 46
++        }
++
++        VerticalStackView {
++            id: stackView
++            Layout.fillWidth: true
++            Layout.fillHeight: true
++            Layout.leftMargin: 20
++            Layout.rightMargin: 20
++            Layout.bottomMargin: 16
+ 
+         popEnter: Transition {
+             NumberAnimation {
+@@ -138,13 +356,66 @@ BasePage {
+             }
+         }
+ 
+-        readonly property string preferredFavoritesViewObjectName: Plasmoid.configuration.favoritesDisplay === 0 ? "favoritesGridView" : "favoritesListView"
+-        readonly property Component preferredFavoritesViewComponent: Plasmoid.configuration.favoritesDisplay === 0 ? favoritesGridViewComponent : favoritesListViewComponent
++        readonly property string preferredFavoritesViewObjectName: "overviewPage"
++        readonly property Component preferredFavoritesViewComponent: overviewPageComponent
+         readonly property string preferredAllAppsViewObjectName: Plasmoid.configuration.applicationsDisplay === 0 ? "listOfGridsView" : "applicationsListView"
+         readonly property Component preferredAllAppsViewComponent: Plasmoid.configuration.applicationsDisplay === 0 ? listOfGridsViewComponent : applicationsListViewComponent
+ 
+         readonly property string preferredAppsViewObjectName: Plasmoid.configuration.applicationsDisplay === 0 ? "applicationsGridView" : "applicationsListView"
+         readonly property Component preferredAppsViewComponent: Plasmoid.configuration.applicationsDisplay === 0 ? applicationsGridViewComponent : applicationsListViewComponent
++
++        Component {
++            id: searchViewComponent
++            KickoffListView {
++                id: searchView
++                objectName: "searchView"
++                mainContentView: true
++                model: kickoff.runnerModel.count ? kickoff.runnerModel.modelForRow(0) : null
++                delegate: KickoffListDelegate {
++                    width: view.availableWidth
++                    isSearchResult: true
++                }
++                section.property: "group"
++                activeFocusOnTab: true
++                Keys.onTabPressed: event => searchField.forceActiveFocus(Qt.TabFocusReason)
++                Keys.onBacktabPressed: event => searchField.forceActiveFocus(Qt.BacktabFocusReason)
++                Keys.onUpPressed: event => searchField.forceActiveFocus(Qt.BacktabFocusReason)
++                T.StackView.onStatusChanged: {
++                    if (T.StackView.status === T.StackView.Activating) {
++                        kickoff.sideBar = null
++                        kickoff.contentArea = searchView
++                    }
++                }
++
++                Loader {
++                    anchors.centerIn: searchView.view
++                    width: searchView.view.width - Kirigami.Units.gridUnit * 4
++                    active: searchView.view.count === 0
++                    visible: active
++                    asynchronous: true
++                    sourceComponent: PlasmaExtras.PlaceholderMessage {
++                        id: emptyHint
++                        iconName: "edit-none"
++                        opacity: 0
++                        text: i18nc("@info:status", "No matches")
++                        Connections {
++                            target: kickoff.runnerModel
++                            function onQueryFinished() {
++                                showAnimation.restart()
++                            }
++                        }
++                        NumberAnimation {
++                            id: showAnimation
++                            duration: Kirigami.Units.longDuration
++                            easing.type: Easing.OutCubic
++                            property: "opacity"
++                            target: emptyHint
++                            to: 1
++                        }
++                    }
++                }
++            }
++        }
+         // NOTE: The 0 index modelForRow isn't supposed to be used. That's just how it works.
+         // But to trigger model data update, set initial value to 0
+         property int appsModelRow: 0
+@@ -156,7 +427,7 @@ BasePage {
+             }
+         }
+         focus: true
+-        initialItem: preferredFavoritesViewComponent
++        initialItem: overviewPageComponent
+ 
+         function showSectionView(sectionName: string, parentView: KickoffListView): void {
+             stackView.push(applicationsSectionViewComponent, {
+@@ -165,6 +436,154 @@ BasePage {
+             });
+         }
+ 
++        Component {
++            id: overviewPageComponent
++
++            Item {
++                id: overviewPage
++                objectName: "overviewPage"
++                implicitWidth: Kirigami.Units.gridUnit * 24
++                implicitHeight: Kirigami.Units.gridUnit * 24
++
++                ColumnLayout {
++                    anchors.fill: parent
++                    anchors.leftMargin: 0
++                    anchors.rightMargin: 0
++                    anchors.topMargin: 0
++                    anchors.bottomMargin: 0
++                    spacing: 12
++
++                    RowLayout {
++                        Layout.fillWidth: true
++                        spacing: 8
++
++                        Kirigami.Icon {
++                            Layout.preferredWidth: 16
++                            Layout.preferredHeight: 16
++                            source: "window-pin"
++                            color: "#A396F0"
++                            animated: false
++                        }
++                        PC3.Label {
++                            text: i18nc("@title:group", "Pinned")
++                            color: "#E6EDF3"
++                            font.bold: true
++                        }
++                        Rectangle {
++                            implicitWidth: pinnedCount.implicitWidth + 16
++                            implicitHeight: 20
++                            radius: height / 2
++                            color: Qt.rgba(0.545, 0.498, 0.839, 0.18)
++                            border.color: Qt.rgba(0.545, 0.498, 0.839, 0.25)
++                            border.width: 1
++                            PC3.Label {
++                                id: pinnedCount
++                                anchors.centerIn: parent
++                                text: String(kickoff.rootModel.favoritesModel.count)
++                                color: "#B9ACF6"
++                                font: Kirigami.Theme.smallFont
++                            }
++                        }
++                        Item { Layout.fillWidth: true }
++                    }
++
++                    GridView {
++                        id: pinnedView
++                        readonly property int tileSize: 72
++                        readonly property int tileGap: 14
++                        readonly property int cellSize: tileSize + tileGap
++                        readonly property int tilesPerRow: Math.max(1, Math.floor((width + tileGap) / cellSize))
++
++                        Layout.fillWidth: true
++                        Layout.preferredHeight: count > 0
++                            ? Math.ceil(count / tilesPerRow) * cellSize - tileGap
++                            : 0
++                        Layout.minimumHeight: 0
++                        cellWidth: cellSize
++                        cellHeight: cellSize
++                        model: kickoff.rootModel.favoritesModel
++                        interactive: false
++                        clip: true
++                        boundsBehavior: Flickable.StopAtBounds
++                        keyNavigationEnabled: false
++                        delegate: KickoffPinnedDelegate {
++                            width: pinnedView.tileSize
++                            height: pinnedView.tileSize
++                        }
++                    }
++
++                    Rectangle {
++                        Layout.fillWidth: true
++                        Layout.preferredHeight: 1
++                        color: "#1FFFFFFF"
++                    }
++
++                    RowLayout {
++                        Layout.fillWidth: true
++                        spacing: 8
++
++                        Kirigami.Icon {
++                            Layout.preferredWidth: 16
++                            Layout.preferredHeight: 16
++                            source: "document-open-recent"
++                            color: "#A396F0"
++                            animated: false
++                        }
++                        PC3.Label {
++                            text: i18nc("@title:group", "Recently Used")
++                            color: "#E6EDF3"
++                            font.bold: true
++                        }
++                        Rectangle {
++                            implicitWidth: recentCount.implicitWidth + 16
++                            implicitHeight: 20
++                            radius: height / 2
++                            color: Qt.rgba(0.545, 0.498, 0.839, 0.18)
++                            border.color: Qt.rgba(0.545, 0.498, 0.839, 0.25)
++                            border.width: 1
++                            PC3.Label {
++                                id: recentCount
++                                anchors.centerIn: parent
++                                text: String(kickoff.recentUsageModel.count)
++                                color: "#B9ACF6"
++                                font: Kirigami.Theme.smallFont
++                            }
++                        }
++                        Item { Layout.fillWidth: true }
++                    }
++
++                    PC3.Label {
++                        Layout.fillWidth: true
++                        visible: kickoff.recentUsageModel.count === 0
++                        text: i18nc("@info:status", "No recently used apps yet")
++                        color: "#9AA7B7"
++                        font: Kirigami.Theme.smallFont
++                    }
++
++                    ListView {
++                        id: recentView
++                        readonly property int rowHeight: Kirigami.Units.gridUnit * 3.15
++
++                        Layout.fillWidth: true
++                        Layout.fillHeight: true
++                        Layout.minimumHeight: 0
++                        Layout.preferredHeight: Math.min(count * rowHeight, rowHeight * 7)
++                        model: kickoff.recentUsageModel
++                        interactive: true
++                        clip: true
++                        currentIndex: -1
++                        boundsBehavior: Flickable.StopAtBounds
++                        spacing: 4
++                        keyNavigationEnabled: false
++                        delegate: KickoffOverviewDelegate {
++                            width: recentView.width
++                            height: recentView.rowHeight
++                        }
++                    }
++                }
++            }
++        }
++
+         Component {
+             id: favoritesListViewComponent
+             DropAreaListView {
+@@ -291,6 +710,28 @@ BasePage {
+                 }
+             }
+         }
++
++        Connections {
++            target: searchField
++            function onSearchTextChanged() {
++                if (searchField.searchText.length > 0) {
++                    if (stackView.currentItem.objectName !== "searchView") {
++                        stackView.replace(searchViewComponent)
++                    } else {
++                        stackView.currentItem.view.currentIndex = 0
++                    }
++                } else if (stackView.currentItem.objectName === "searchView") {
++                    const categoryIndex = root.sideBarItem?.currentIndex ?? 0
++                    const component = categoryIndex === 0
++                        ? stackView.preferredFavoritesViewComponent
++                        : (categoryIndex === 1
++                            ? stackView.preferredAllAppsViewComponent
++                            : stackView.preferredAppsViewComponent)
++                    stackView.replace(component)
++                }
++            }
++        }
++        }
+     }
+     // NormalPage doesn't get destroyed when deactivated, so the binding uses
+     // StackView.status and visible. This way the bindings are reset when
+@@ -298,7 +739,7 @@ BasePage {
+     Binding {
+         target: kickoff
+         property: "sideBar"
+-        value: root.sideBarItem
++        value: root.contentAreaItem.currentItem?.objectName === "searchView" ? null : root.sideBarItem
+         when: root.T.StackView.status === T.StackView.Active && root.visible
+         restoreMode: Binding.RestoreBinding
+     }
+diff --git a/applets/kickoff/BasePage.qml b/applets/kickoff/BasePage.qml
+index 02f31b2..3cde544 100644
+--- a/applets/kickoff/BasePage.qml
++++ b/applets/kickoff/BasePage.qml
+@@ -13,7 +13,6 @@ pragma ComponentBehavior: Bound
+ import QtQuick
+ import QtQuick.Layouts
+ import QtQuick.Templates as T
+-import org.kde.ksvg as KSvg
+ import org.kde.plasma.plasmoid
+ import org.kde.plasma.workspace.trianglemousefilter
+ 
+@@ -25,8 +24,12 @@ FocusScope {
+     // default for first run, to fit everything on the default sidebar
+     // Plasma only resizes based on implicit size on first run
+     property real initialSideBarHeight: {
+-        const sB = sideBarLoader.item as KickoffListView
+-        return sB.calculateTotalHeightForContentHeight(sB.view.contentHeight)
++        const sB = sideBarLoader.item
++        if (!sB || typeof sB.calculateTotalHeightForContentHeight !== "function") {
++            return 0
++        }
++        const contentHeight = sB.view && sB.view.contentHeight !== undefined ? sB.view.contentHeight : 0
++        return sB.calculateTotalHeightForContentHeight(contentHeight)
+     }
+ 
+     property alias sideBarComponent: sideBarLoader.sourceComponent
+@@ -64,12 +67,10 @@ FocusScope {
+             anchors.fill: parent
+             // When positioned after the content area, Tab should go to the start of the footer focus chain
+             Keys.onTabPressed: event => {
+-                (kickoff.paneSwap ? kickoff.footer.nextItemInFocusChain() : contentAreaLoader)
+-                    .forceActiveFocus(Qt.TabFocusReason);
++                contentAreaLoader.forceActiveFocus(Qt.TabFocusReason);
+             }
+             Keys.onBacktabPressed: event => {
+-                (kickoff.paneSwap ? contentAreaLoader : kickoff.header.pinButton)
+-                    .forceActiveFocus(Qt.BacktabFocusReason);
++                kickoff.searchField.forceActiveFocus(Qt.BacktabFocusReason);
+             }
+             Keys.onLeftPressed: event => {
+                 if (kickoff.sideBarOnRight) {
+@@ -86,12 +87,11 @@ FocusScope {
+                     .forceActiveFocus(Qt.BacktabFocusReason);
+             }
+             Keys.onDownPressed: event => {
+-                (kickoff.paneSwap ? kickoff.footer.leaveButtons.nextItemInFocusChain() : kickoff.footer.tabBar)
+-                    .forceActiveFocus(Qt.TabFocusReason);
++                kickoff.contentArea.forceActiveFocus(Qt.TabFocusReason);
+             }
+         }
+     }
+-    KSvg.SvgItem {
++    Rectangle {
+         id: separator
+         anchors {
+             top: parent.top
+@@ -99,10 +99,10 @@ FocusScope {
+             bottom: parent.bottom
+         }
+         LayoutMirroring.enabled: kickoff.sideBarOnRight
+-        implicitWidth: naturalSize.width
++        width: 1
++        implicitWidth: 1
+         implicitHeight: implicitWidth
+-        elementId: "vertical-line"
+-        svg: KickoffSingleton.lineSvg
++        color: "#0FFFFFFF"
+     }
+     Loader {
+         id: contentAreaLoader
+@@ -116,12 +116,10 @@ FocusScope {
+         LayoutMirroring.enabled: kickoff.sideBarOnRight
+         // When positioned after the sidebar, Tab should go to the start of the footer focus chain
+         Keys.onTabPressed: event => {
+-            (kickoff.paneSwap ? sideBarLoader : kickoff.footer.nextItemInFocusChain())
+-                .forceActiveFocus(Qt.TabFocusReason)
++            sideBarLoader.forceActiveFocus(Qt.TabFocusReason)
+         }
+         Keys.onBacktabPressed: event => {
+-            (kickoff.paneSwap ? kickoff.header.avatar : sideBarLoader)
+-                .forceActiveFocus(Qt.BacktabFocusReason)
++            kickoff.searchField.forceActiveFocus(Qt.BacktabFocusReason)
+         }
+         Keys.onLeftPressed: event => {
+             if (!kickoff.sideBarOnRight) {
+@@ -137,8 +135,7 @@ FocusScope {
+             kickoff.searchField.forceActiveFocus(Qt.BacktabFocusReason);
+         }
+         Keys.onDownPressed: event => {
+-            (kickoff.paneSwap ? kickoff.footer.tabBar : kickoff.footer.leaveButtons.nextItemInFocusChain())
+-                .forceActiveFocus(Qt.TabFocusReason)
++            kickoff.contentArea.forceActiveFocus(Qt.TabFocusReason)
+         }
+     }
+ }
+diff --git a/applets/kickoff/CMakeLists.txt b/applets/kickoff/CMakeLists.txt
+index ca34218..969b39f 100644
+--- a/applets/kickoff/CMakeLists.txt
++++ b/applets/kickoff/CMakeLists.txt
+@@ -19,8 +19,11 @@ QML_SOURCES
+     KickoffDropArea.qml
+     KickoffGridDelegate.qml
+     KickoffGridView.qml
++    KickoffGlassSidePanel.qml
+     KickoffListDelegate.qml
+     KickoffListView.qml
++    KickoffOverviewDelegate.qml
++    KickoffPinnedDelegate.qml
+     KickoffSingleton.qml
+     LeaveButtons.qml
+     ListOfGridsView.qml
+@@ -32,6 +35,7 @@ QML_SOURCES
+     main.qml
+ RESOURCES
+     main.xml
++    archlinux.svg
+ GENERATE_APPLET_CLASS
+ )
+ 
+diff --git a/applets/kickoff/Footer.qml b/applets/kickoff/Footer.qml
+index 593b5eb..194dc17 100644
+--- a/applets/kickoff/Footer.qml
++++ b/applets/kickoff/Footer.qml
+@@ -40,7 +40,9 @@ PlasmaExtras.PlasmoidHeading {
+     PC3.TabBar {
+         id: tabBar
+ 
+-        property real tabWidth: Math.max(applicationsTab.implicitWidth, placesTab.implicitWidth)
++        property real tabWidth: root.preferredTabBarWidth > 0
++            ? root.preferredTabBarWidth / 2
++            : Math.max(applicationsTab.implicitWidth, placesTab.implicitWidth)
+ 
+         focus: true
+ 
+@@ -99,6 +101,10 @@ PlasmaExtras.PlasmoidHeading {
+             icon.height: Kirigami.Units.iconSizes.smallMedium
+             icon.name: "applications-all-symbolic"
+             text: i18nc("@title:tab kickoff sidebar tab", "Applications")
++            display: PC3.AbstractButton.IconOnly
++            PC3.ToolTip.text: text
++            PC3.ToolTip.delay: Kirigami.Units.toolTipDelay
++            PC3.ToolTip.visible: hovered
+             Keys.onBacktabPressed: event => {
+                 (kickoff.lastCentralPane || nextItemInFocusChain(false))
+                     .forceActiveFocus(Qt.BacktabFocusReason)
+@@ -115,6 +121,10 @@ PlasmaExtras.PlasmoidHeading {
+             icon.height: Kirigami.Units.iconSizes.smallMedium
+             icon.name: "compass"
+             text: i18nc("@title:tab kickoff sidebar tab", "Places") //Explore?
++            display: PC3.AbstractButton.IconOnly
++            PC3.ToolTip.text: text
++            PC3.ToolTip.delay: Kirigami.Units.toolTipDelay
++            PC3.ToolTip.visible: hovered
+         }
+ 
+         Connections {
+diff --git a/applets/kickoff/FullRepresentation.qml b/applets/kickoff/FullRepresentation.qml
+index f3b7031..89e028b 100644
+--- a/applets/kickoff/FullRepresentation.qml
++++ b/applets/kickoff/FullRepresentation.qml
+@@ -13,36 +13,41 @@
+ pragma ComponentBehavior: Bound
+ 
+ import QtQuick
+-import QtQuick.Templates as T
+ import QtQuick.Layouts
+ import org.kde.plasma.plasmoid
+ import org.kde.plasma.private.kicker as Kicker
+ import org.kde.kirigami as Kirigami
+-import org.kde.plasma.extras as PlasmaExtras
+ 
+ EmptyPage {
+     id: root
+ 
+     // kickoff is Kickoff.qml
+-    leftPadding: -kickoff.backgroundMetrics.leftPadding
+-    rightPadding: -kickoff.backgroundMetrics.rightPadding
++    leftPadding: 0
++    rightPadding: 0
+     topPadding: 0
+-    bottomPadding: -kickoff.backgroundMetrics.bottomPadding
++    bottomPadding: 0
+     readonly property var appletInterface: kickoff
+ 
+-    Layout.minimumWidth: implicitWidth
+-    Layout.minimumHeight: {
+-        const stackView = normalPage.contentItem as HorizontalStackView
+-        const basePage = stackView.currentItem as BasePage
+-        const contentAreaItem = basePage.contentAreaItem as Item
+-
+-        return root.calculateTotalHeightForContentHeight(
+-            normalPage.calculateTotalHeightForContentHeight(contentAreaItem.implicitHeight))
+-    }
++    Layout.minimumWidth: Kirigami.Units.gridUnit * 74
++    Layout.preferredWidth: Kirigami.Units.gridUnit * 74
++    Layout.maximumWidth: Kirigami.Units.gridUnit * 74
++    Layout.minimumHeight: Kirigami.Units.gridUnit * 37
++    Layout.preferredHeight: Kirigami.Units.gridUnit * 37
++    Layout.maximumHeight: Kirigami.Units.gridUnit * 37
+ 
+     property alias normalPage: normalPage
+-    property bool blockingHoverFocus: true
+-    property var interceptedPosition: null
++
++    Kirigami.Theme.inherit: false
++    Kirigami.Theme.textColor: "#E6EDF3"
++    Kirigami.Theme.backgroundColor: "#0E1117"
++    Kirigami.Theme.highlightColor: "#7568E8"
++
++    background: Rectangle {
++        color: "#0E1117"
++        radius: Kirigami.Units.largeSpacing
++        border.color: "#29313F"
++        border.width: 1
++    }
+ 
+     /* NOTE: Important things to know about keyboard input handling:
+      *
+@@ -73,157 +78,50 @@ EmptyPage {
+      * order must be changed on demand. (Tested with Qt 5.15.8 on X11.)
+      */
+ 
+-    header: Header {
+-        id: header
+-        preferredNameAndIconWidth: normalPage.preferredSideBarWidth
+-        Binding {
+-            target: kickoff
+-            property: "header"
+-            value: header
+-            restoreMode: Binding.RestoreBinding
+-        }
+-    }
++    header: null
++    footer: null
++
++    contentItem: RowLayout {
++        id: contentLayout
++        spacing: 0
+ 
+-    contentItem: VerticalStackView {
+-        id: contentItemStackView
+-        focus: true
+-        movementTransitionsEnabled: true
+-        implicitHeight: normalPage.implicitHeight + topPadding + bottomPadding
+-        implicitWidth: normalPage.implicitWidth + leftPadding + rightPadding
+-        // Not using a component to prevent it from being destroyed
+-        initialItem: NormalPage {
++        NormalPage {
+             id: normalPage
+             objectName: "normalPage"
++            Layout.fillWidth: true
++            Layout.fillHeight: true
++            focus: true
+         }
+ 
+-        Component {
+-            id: searchViewComponent
+-            KickoffListView {
+-                id: searchView
+-                objectName: "searchView"
+-                mainContentView: true
+-                // Forces the function be re-run every time runnerModel.count changes.
+-                // This is absolutely necessary to make the search view work reliably.
+-                model: kickoff.runnerModel.count ? kickoff.runnerModel.modelForRow(0) : null
+-                delegate: KickoffListDelegate {
+-                    width: view.availableWidth
+-                    isSearchResult: true
+-                }
+-                section.property: "group"
+-                activeFocusOnTab: true
+-                Keys.onTabPressed: event => {
+-                    kickoff.firstHeaderItem.forceActiveFocus(Qt.TabFocusReason);
+-                }
+-                Keys.onBacktabPressed: event => {
+-                    kickoff.lastHeaderItem.forceActiveFocus(Qt.BacktabFocusReason);
+-                }
+-                Keys.onUpPressed: event => {
+-                    kickoff.searchField.forceActiveFocus(Qt.BacktabFocusReason)
+-                }
+-                T.StackView.onStatusChanged: {
+-                    if (T.StackView.status === T.StackView.Activating || T.StackView.status === T.StackView.Activating) {
+-                        kickoff.sideBar = null
+-                        kickoff.contentArea = searchView
+-                    }
+-                }
+-
+-                Loader {
+-                    anchors.centerIn: searchView.view
+-                    width: searchView.view.width - (Kirigami.Units.gridUnit * 4)
+-
+-                    active: searchView.view.count === 0
+-                    visible: active
+-                    asynchronous: true
+-
+-                    sourceComponent: PlasmaExtras.PlaceholderMessage {
+-                        id: emptyHint
+-
+-                        iconName: "edit-none"
+-                        opacity: 0
+-                        text: i18nc("@info:status", "No matches")
+-
+-                        Connections {
+-                            target: kickoff.runnerModel
+-                            function onQueryFinished() {
+-                                showAnimation.restart()
+-                            }
+-                        }
+-
+-                        NumberAnimation {
+-                            id: showAnimation
+-                            duration: Kirigami.Units.longDuration
+-                            easing.type: Easing.OutCubic
+-                            property: "opacity"
+-                            target: emptyHint
+-                            to: 1
+-                        }
+-                    }
+-                }
+-            }
+-        }
+-
+-        Connections {
+-            target: kickoff
+-            function onExpandedChanged() {
+-                if (!kickoff.expanded) {
+-                    root.blockingHoverFocus = true
+-                    root.interceptedPosition = null
+-                }
+-            }
++        Rectangle {
++            Layout.fillHeight: true
++            Layout.preferredWidth: 1
++            color: "#0FFFFFFF"
+         }
+ 
+-        Connections {
+-            target: blockHoverFocusHandler
+-            enabled: blockHoverFocusHandler.enabled && !root.interceptedPosition
+-            function onPointChanged() {
+-                root.interceptedPosition = blockHoverFocusHandler.point.position
+-            }
++        KickoffGlassSidePanel {
++            id: glassPanel
++            Layout.minimumWidth: 270
++            Layout.preferredWidth: 270
++            Layout.maximumWidth: 270
++            Layout.fillHeight: true
++            kickoff: root.appletInterface
+         }
++    }
+ 
+-        Connections {
+-            target: blockHoverFocusHandler
+-            enabled: blockHoverFocusHandler.enabled && root.interceptedPosition && root.blockingHoverFocus
+-            function onPointChanged() {
+-                if (blockHoverFocusHandler.point.position === root.interceptedPosition) {
+-                    return;
+-                }
+-                root.blockingHoverFocus = false
+-            }
+-        }
+-
+-        HoverHandler {
+-            id: blockHoverFocusHandler
+-            enabled: !contentItemStackView.busy && (!root.interceptedPosition || root.blockingHoverFocus)
+-        }
+-
+-        Keys.priority: Keys.AfterItem
+-        // This is here rather than root because events are implicitly forwarded
+-        // to parent items. Don't want to send multiple events to searchField.
+-        Keys.forwardTo: kickoff.searchField
+-
+-        Connections {
+-            target: root.header
+-            function onSearchTextChanged() {
+-                if ((root.header as Header).searchText.length === 0 &&
+-                    contentItemStackView.currentItem.objectName !== "normalPage") {
+-                    contentItemStackView.reverseTransitions = true
+-                    contentItemStackView.replace(normalPage)
+-                } else if ((root.header as Header).searchText.length > 0) {
+-                    if (contentItemStackView.currentItem.objectName !== "searchView") {
+-                        contentItemStackView.reverseTransitions = false
+-                        contentItemStackView.replace(searchViewComponent)
+-                    } else {
+-                        contentItemStackView.contentItem.currentIndex = 0
+-                    }
+-                }
+-                root.blockingHoverFocus = true
+-                root.interceptedPosition = null
+-            }
+-        }
++    Rectangle {
++        parent: root
++        z: 1
++        anchors.fill: parent
++        radius: root.background.radius
++        color: "transparent"
++        border.color: "#29313F"
++        border.width: 1
+     }
+ 
+     Loader {
+         active: !!kickoff.dragSource.sourceItem
++        parent: root
+         anchors.fill: parent
+         sourceComponent: DropArea {
+             id: favoriteRemoveDropArea
+diff --git a/applets/kickoff/Header.qml b/applets/kickoff/Header.qml
+index c938557..1fd44a0 100644
+--- a/applets/kickoff/Header.qml
++++ b/applets/kickoff/Header.qml
+@@ -10,300 +10,76 @@
+ pragma ComponentBehavior: Bound
+ 
+ import QtQuick
+-import QtQuick.Layouts
+-import org.kde.plasma.components as PC3
+ import org.kde.plasma.extras as PlasmaExtras
+ import org.kde.kirigami as Kirigami
+-import org.kde.kirigamiaddons.components as KirigamiComponents
+-import org.kde.coreaddons as KCoreAddons
+-import org.kde.kcmutils as KCM
+-import org.kde.config as KConfig
+ import org.kde.plasma.plasmoid
+ 
+-PlasmaExtras.PlasmoidHeading {
++PlasmaExtras.SearchField {
+     id: root
+ 
+-    property alias searchText: searchField.text
+-    property Item configureButton: configureButton
+-    property Item pinButton: pinButton
+-    property Item avatar: avatar
+-    property real preferredNameAndIconWidth: 0
++    property alias searchText: root.text
++    property Item configureButton: root
++    property Item pinButton: root
++    property Item avatar: root
+ 
+-    contentHeight: layoutContainer.height
+-        + kickoff.backgroundMetrics.topPadding
+-        + kickoff.backgroundMetrics.bottomPadding
++    placeholderText: i18nc("@info:placeholder", "Search apps...")
++    focus: true
+ 
+-    KCoreAddons.KUser {
+-        id: kuser
+-    }
++    // Keep clean spacing between the magnifier icon and the text/placeholder.
++    leftPadding: _iconWidth + Kirigami.Units.smallSpacing * 2
+ 
+-    spacing: kickoff.backgroundMetrics.spacing
++    color: "#E6EDF3"
+ 
+-    function tabSetFocus(event, invertedTarget, normalTarget) {
+-        // Set input focus depending on whether layout order matches focus chain order
+-        // normalTarget is optional
+-        const reason = event.key == Qt.Key_Tab ? Qt.TabFocusReason : Qt.BacktabFocusReason
+-        if (kickoff.paneSwap) {
+-            invertedTarget.forceActiveFocus(reason)
+-        } else if (normalTarget !== undefined) {
+-            normalTarget.forceActiveFocus(reason)
+-        } else {
+-            event.accepted = false
+-        }
++    background: Rectangle {
++        radius: 10
++        color: "#12161E"
++        border.color: root.activeFocus ? "#8B7FD6" : "#2A303C"
++        border.width: root.activeFocus ? 1.5 : 1
+     }
+ 
+-    contentItem: Item {
+-        Item {
+-            id: layoutContainer
+-
+-            height: Math.max(searchField.implicitHeight, configureButton.implicitHeight)
+-            anchors {
+-                verticalCenter: parent.verticalCenter
+-                left: parent.left
+-                leftMargin: kickoff.backgroundMetrics.leftPadding
+-                right: parent.right
+-                rightMargin: kickoff.backgroundMetrics.rightPadding
+-            }
+-
+-            Keys.forwardTo: searchField.activeFocus ? null : searchField
+-
+-            RowLayout {
+-                id: nameAndIcon
+-                spacing: root.spacing
+-                anchors.left: parent.left
+-                LayoutMirroring.enabled: kickoff.sideBarOnRight
+-                height: parent.height
+-                width: root.preferredNameAndIconWidth - layoutContainer.anchors.leftMargin
+-
+-                KirigamiComponents.AvatarButton {
+-                    id: avatar
+-                    visible: KConfig.KAuthorized.authorizeControlModule("kcm_users")
+-
+-                    Layout.fillHeight: true
+-                    Layout.minimumWidth: height
+-                    Layout.maximumWidth: height
+-
+-                    text: i18nc("@action:button icon-only, for tooltip/Accessible", "Open user settings")
+-                    name: kuser.fullName
+-
+-                    // The icon property emits two signals in a row during which it
+-                    // changes to an empty URL and probably back to the same
+-                    // static file path, so we need QtQuick.Image not to cache it.
+-                    cache: false
+-                    source: kuser.faceIconUrl
+-
+-                    Keys.onTabPressed: event => {
+-                        root.tabSetFocus(event, kickoff.firstCentralPane);
+-                    }
+-                    Keys.onBacktabPressed: event => {
+-                        root.tabSetFocus(event, nextItemInFocusChain());
+-                    }
+-                    Keys.onLeftPressed: event => {
+-                        if (kickoff.sideBarOnRight) {
+-                            searchField.forceActiveFocus(Application.layoutDirection == Qt.RightToLeft ? Qt.TabFocusReason : Qt.BacktabFocusReason)
+-                        }
+-                    }
+-                    Keys.onRightPressed: event => {
+-                        if (!kickoff.sideBarOnRight) {
+-                            searchField.forceActiveFocus(Application.layoutDirection == Qt.RightToLeft ? Qt.BacktabFocusReason : Qt.TabFocusReason)
+-                        }
+-                    }
+-                    Keys.onDownPressed: event => {
+-                        if (kickoff.sideBar) {
+-                            kickoff.sideBar.forceActiveFocus(Qt.TabFocusReason)
+-                        } else {
+-                            kickoff.contentArea.forceActiveFocus(Qt.TabFocusReason)
+-                        }
+-                    }
+-
+-                    onClicked: KCM.KCMLauncher.openSystemSettings("kcm_users")
+-                }
+-
+-                MouseArea {
+-                    id: nameAndInfoMouseArea
+-                    hoverEnabled: true
+-
+-                    Layout.fillHeight: true
+-                    Layout.fillWidth: true
+-
+-                    Kirigami.Heading {
+-                        id: nameLabel
+-                        anchors.fill: parent
+-                        opacity: parent.containsMouse ? 0 : 1
+-                        color: Kirigami.Theme.textColor
+-                        level: 4
+-                        text: kuser.fullName
+-                        textFormat: Text.PlainText
+-                        elide: Text.ElideRight
+-                        horizontalAlignment: kickoff.paneSwap ? Text.AlignRight : Text.AlignLeft
+-                        verticalAlignment: Text.AlignVCenter
+-
+-                        Behavior on opacity {
+-                            NumberAnimation {
+-                                duration: Kirigami.Units.longDuration
+-                                easing.type: Easing.InOutQuad
+-                            }
+-                        }
+-                    }
+-
+-                    Kirigami.Heading {
+-                        id: infoLabel
+-                        anchors.fill: parent
+-                        level: 5
+-                        opacity: parent.containsMouse ? 1 : 0
+-                        color: Kirigami.Theme.textColor
+-                        text: kuser.os !== "" ? `${kuser.loginName}@${kuser.host} (${kuser.os})` : `${kuser.loginName}@${kuser.host}`
+-                        textFormat: Text.PlainText
+-                        elide: Text.ElideRight
+-                        horizontalAlignment: kickoff.paneSwap ? Text.AlignRight : Text.AlignLeft
+-                        verticalAlignment: Text.AlignVCenter
++    Binding {
++        target: kickoff
++        property: "searchField"
++        value: root
++        restoreMode: Binding.RestoreNone
++    }
+ 
+-                        Behavior on opacity {
+-                            NumberAnimation {
+-                                duration: Kirigami.Units.longDuration
+-                                easing.type: Easing.InOutQuad
+-                            }
+-                        }
+-                    }
++    Binding {
++        target: kickoff
++        property: "header"
++        value: root
++        restoreMode: Binding.RestoreNone
++    }
+ 
+-                    PC3.ToolTip.text: infoLabel.text
+-                    PC3.ToolTip.delay: Kirigami.Units.toolTipDelay
+-                    PC3.ToolTip.visible: infoLabel.truncated && containsMouse
+-                }
++    Connections {
++        target: kickoff
++        function onExpandedChanged() {
++            if (!kickoff.expanded) {
++                root.clear()
+             }
+-            RowLayout {
+-                id: rowLayout
+-                spacing: root.spacing
+-                height: parent.height
+-                anchors {
+-                    left: nameAndIcon.right
+-                    right: parent.right
+-                }
+-                LayoutMirroring.enabled: kickoff.sideBarOnRight
+-                Keys.onDownPressed: event => {
+-                    kickoff.contentArea.forceActiveFocus(Qt.TabFocusReason);
+-                }
+-
+-                PlasmaExtras.SearchField {
+-                    id: searchField
+-                    Layout.alignment: Qt.AlignLeft | Qt.AlignVCenter
+-                    Layout.fillWidth: true
+-                    Layout.leftMargin: kickoff.backgroundMetrics.leftPadding
+-                    focus: true
+-
+-                    Binding {
+-                        target: kickoff
+-                        property: "searchField"
+-                        value: searchField
+-                        // there's only one header ever, so don't waste resources
+-                        restoreMode: Binding.RestoreNone
+-                    }
+-                    Connections {
+-                        target: kickoff
+-                        function onExpandedChanged() {
+-                            if (!kickoff.expanded) {
+-                                searchField.clear()
+-                            }
+-                        }
+-                    }
+-                    onTextEdited: {
+-                        searchField.forceActiveFocus(Qt.ShortcutFocusReason)
+-                    }
+-                    Keys.priority: Keys.AfterItem
+-                    Keys.forwardTo: {
+-                        if (kickoff.contentArea === null) {
+-                            return []
+-                        }
+-                        if (kickoff.contentArea instanceof ListOfGridsView) {
+-                            // forward to grid inside of list, or down will skip the whole grid'
+-                            return [kickoff.contentArea.view.currentItem?.view, kickoff.contentArea.view]
+-                        }
+-                        return kickoff.contentArea.view
+-                    }
+-
+-                    Keys.onTabPressed: event => {
+-                        tabSetFocus(event, nextItemInFocusChain(false));
+-                    }
+-                    Keys.onBacktabPressed: event => {
+-                        tabSetFocus(event, nextItemInFocusChain());
+-                    }
+-                    Keys.onLeftPressed: event => {
+-                        if (activeFocus) {
+-                            (sideBarOnRight ? configureButton : avatar).forceActiveFocus(
+-                                Application.layoutDirection === Qt.RightToLeft ? Qt.TabFocusReason : Qt.BacktabFocusReason)
+-                        }
+-                    }
+-                    Keys.onRightPressed: event => {
+-                        if (activeFocus) {
+-                            (sideBarOnRight ? avatar : configureButton).forceActiveFocus(
+-                                Application.layoutDirection === Qt.RightToLeft ? Qt.BacktabFocusReason : Qt.TabFocusReason)
+-                        }
+-                    }
+-                }
+-
+-                PC3.ToolButton {
+-                    id: configureButton
+-                    Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+-                    visible: Plasmoid.internalAction("configure").enabled
+-                    icon.name: "configure"
+-                    text: Plasmoid.internalAction("configure").text
+-                    display: PC3.ToolButton.IconOnly
++        }
++    }
+ 
+-                    PC3.ToolTip.text: text
+-                    PC3.ToolTip.delay: Kirigami.Units.toolTipDelay
+-                    PC3.ToolTip.visible: hovered
+-                    Keys.onTabPressed: event => {
+-                        tabSetFocus(event, nextItemInFocusChain(false));
+-                    }
+-                    Keys.onBacktabPressed: event => {
+-                        tabSetFocus(event, nextItemInFocusChain());
+-                    }
+-                    Keys.onLeftPressed: event => {
+-                        (kickoff.sideBarOnRight ? pinButton : searchField).forceActiveFocus(
+-                            Application.layoutDirection == Qt.RightToLeft ? Qt.TabFocusReason : Qt.BacktabFocusReason)
+-                    }
+-                    Keys.onRightPressed: event => {
+-                        (kickoff.sideBarOnRight ? searchField : pinButton).forceActiveFocus(
+-                            Application.layoutDirection == Qt.RightToLeft ? Qt.BacktabFocusReason : Qt.TabFocusReason)
+-                    }
+-                    onClicked: plasmoid.internalAction("configure").trigger()
+-                }
+-                PC3.ToolButton {
+-                    id: pinButton
+-                    checkable: true
+-                    checked: Plasmoid.configuration.pin
+-                    icon.name: "window-pin"
+-                    text: i18nc("@action:button Pin widget open if it loses focus, icon-only button, for tooltip/Accessible", "Keep Open")
+-                    display: PC3.ToolButton.IconOnly
+-                    PC3.ToolTip.text: text
+-                    PC3.ToolTip.delay: Kirigami.Units.toolTipDelay
+-                    PC3.ToolTip.visible: hovered
+-                    Binding {
+-                        target: kickoff
+-                        property: "hideOnWindowDeactivate"
+-                        value: !Plasmoid.configuration.pin
+-                        // there should be no other bindings, so don't waste resources
+-                        restoreMode: Binding.RestoreNone
+-                    }
+-                    Keys.onTabPressed: event => {
+-                        tabSetFocus(event, nextItemInFocusChain(false), kickoff.firstCentralPane || nextItemInFocusChain());
+-                    }
+-                    Keys.onBacktabPressed: event => {
+-                        tabSetFocus(event, nameAndIcon.nextItemInFocusChain(false), nextItemInFocusChain(false));
+-                    }
+-                    Keys.onLeftPressed: event => {
+-                        if (!kickoff.sideBarOnRight) {
+-                            nextItemInFocusChain(false).forceActiveFocus(Application.layoutDirection == Qt.RightToLeft ? Qt.TabFocusReason : Qt.BacktabFocusReason)
+-                        }
+-                    }
+-                    Keys.onRightPressed: event => {
+-                        if (kickoff.sideBarOnRight) {
+-                            nextItemInFocusChain(false).forceActiveFocus(Application.layoutDirection == Qt.RightToLeft ? Qt.BacktabFocusReason : Qt.TabFocusReason)
+-                        }
+-                    }
+-                    onToggled: Plasmoid.configuration.pin = checked
+-                }
+-            }
++    Keys.priority: Keys.AfterItem
++    Keys.forwardTo: {
++        const contentArea = kickoff.contentArea
++        if (!contentArea?.view) {
++            return []
+         }
++        if (contentArea instanceof ListOfGridsView) {
++            return [contentArea.view.currentItem?.view, contentArea.view]
++                .filter(target => target !== undefined && target !== null)
++        }
++        return [contentArea.view]
++    }
++
++    Keys.onTabPressed: event => {
++        kickoff.firstCentralPane?.forceActiveFocus(Qt.TabFocusReason)
++    }
++    Keys.onBacktabPressed: event => {
++        kickoff.lastCentralPane?.forceActiveFocus(Qt.BacktabFocusReason)
++    }
++    Keys.onDownPressed: event => {
++        kickoff.firstCentralPane?.forceActiveFocus(Qt.TabFocusReason)
+     }
+ }
+diff --git a/applets/kickoff/KickoffGlassSidePanel.qml b/applets/kickoff/KickoffGlassSidePanel.qml
+new file mode 100644
+index 0000000..346d7da
+--- /dev/null
++++ b/applets/kickoff/KickoffGlassSidePanel.qml
+@@ -0,0 +1,644 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later */
++
++pragma ComponentBehavior: Bound
++
++import QtQuick
++import QtQuick.Layouts
++import org.kde.coreaddons as KCoreAddons
++import org.kde.kirigami as Kirigami
++import org.kde.kitemmodels as KItemModels
++import org.kde.ksysguard.sensors as Sensors
++import org.kde.plasma.plasma5support as P5Support
++import org.kde.plasma.components as PC3
++import org.kde.plasma.private.kicker as Kicker
++import org.kde.plasma.private.mpris as Mpris
++import org.kde.plasma.plasmoid
++
++Item {
++    id: root
++
++    required property var kickoff
++    readonly property Mpris.PlayerContainer currentPlayer: mprisModel.currentPlayer
++    readonly property bool hasMediaTrack: !!(currentPlayer && currentPlayer.track && String(currentPlayer.track).length > 0)
++    readonly property string mediaTitle: hasMediaTrack ? String(currentPlayer.track) : i18nc("@info:status", "No media playing")
++    readonly property string mediaArtist: hasMediaTrack ? (currentPlayer.artist || currentPlayer.identity || "—") : "—"
++    readonly property color cardColor: "#161B22"
++    readonly property color elevatedColor: "#1C222D"
++    readonly property color foregroundColor: "#E6EDF3"
++    readonly property color mutedColor: "#9AA7B7"
++    readonly property string userDisplayName: currentUser.fullName || currentUser.loginName
++    readonly property string userAddress: `${currentUser.loginName}@${currentUser.host}`
++    readonly property var userAvatarUrl: currentUser.faceIconUrl
++    readonly property bool lockAvailable: lockActionIndex() >= 0
++    property real uptimeSeconds: 0
++    property bool uptimeConnected: false
++
++    implicitWidth: 270
++    implicitHeight: 600
++
++    function uptimeText(): string {
++        const totalSeconds = root.uptimeSeconds
++        if (!Number.isFinite(totalSeconds) || totalSeconds <= 0) {
++            return "0m"
++        }
++        const wholeMinutes = Math.floor(totalSeconds / 60)
++        const days = Math.floor(wholeMinutes / 1440)
++        const hours = Math.floor((wholeMinutes % 1440) / 60)
++        const minutes = wholeMinutes % 60
++        if (days > 0) {
++            return i18nc("@label system uptime", "%1d %2h", days, hours)
++        }
++        if (hours > 0) {
++            return i18nc("@label system uptime", "%1h %2m", hours, minutes)
++        }
++        return i18nc("@label system uptime", "%1m", Math.max(1, wholeMinutes))
++    }
++
++    function syncUptimePoll(): void {
++        const shouldPoll = root.kickoff ? root.kickoff.expanded : false
++        if (shouldPoll && !root.uptimeConnected) {
++            uptimeSource.connectSource("cat /proc/uptime")
++            root.uptimeConnected = true
++        } else if (!shouldPoll && root.uptimeConnected) {
++            uptimeSource.disconnectSource("cat /proc/uptime")
++            root.uptimeConnected = false
++        }
++    }
++
++    Component.onCompleted: syncUptimePoll()
++
++    Connections {
++        target: root.kickoff
++        function onExpandedChanged() : void {
++            root.syncUptimePoll()
++        }
++    }
++
++    KCoreAddons.KUser {
++        id: currentUser
++    }
++
++    Mpris.Mpris2Model {
++        id: mprisModel
++    }
++
++    P5Support.DataSource {
++        id: uptimeSource
++        engine: "executable"
++        interval: 1000
++        onNewData: function(sourceName, data) {
++            var out = String(data.stdout)
++            var first = out.trim().split(" ")[0]
++            var seconds = parseFloat(first)
++            if (seconds >= 0) {
++                root.uptimeSeconds = seconds
++            }
++        }
++    }
++
++    Kicker.SystemModel {
++        id: systemModel
++        favoritesModel: root.kickoff.rootModel.systemFavoritesModel
++    }
++
++    component SessionActionsModel: KItemModels.KSortFilterProxyModel {
++        sourceModel: systemModel
++
++        function hasSystemAction(sourceRow, sourceParent): bool {
++            const role = sourceModel.KItemModels.KRoleNames.role("favoriteId")
++            const favoriteId = sourceModel.data(sourceModel.index(sourceRow, 0, sourceParent), role)
++            return typeof favoriteId === "string" && favoriteId.length > 0
++        }
++
++        function trigger(index: int): void {
++            const sourceIndex = mapToSource(this.index(index, 0))
++            systemModel.trigger(sourceIndex.row, "", null)
++            if (root.kickoff.hideOnWindowDeactivate) {
++                root.kickoff.expanded = false
++            }
++        }
++
++        filterRowCallback: (sourceRow, sourceParent) => hasSystemAction(sourceRow, sourceParent)
++    }
++
++    component SessionButtonsModel: KItemModels.KSortFilterProxyModel {
++        sourceModel: systemModel
++
++        function isSessionAction(sourceRow, sourceParent): bool {
++            const role = sourceModel.KItemModels.KRoleNames.role("favoriteId")
++            const favoriteId = sourceModel.data(sourceModel.index(sourceRow, 0, sourceParent), role)
++            return ["logout", "reboot", "shutdown"].includes(favoriteId)
++        }
++
++        function trigger(index: int): void {
++            const sourceIndex = mapToSource(this.index(index, 0))
++            systemModel.trigger(sourceIndex.row, "", null)
++            if (root.kickoff.hideOnWindowDeactivate) {
++                root.kickoff.expanded = false
++            }
++        }
++
++        filterRowCallback: (sourceRow, sourceParent) => isSessionAction(sourceRow, sourceParent)
++    }
++
++    SessionActionsModel {
++        id: sessionActionsModel
++    }
++
++    SessionButtonsModel {
++        id: sessionButtonsModel
++    }
++
++    Sensors.Sensor {
++        id: cpuTemperatureSensor
++        sensorId: "cpu/all/averageTemperature"
++        enabled: root.kickoff.expanded
++        updateRateLimit: 1000
++    }
++
++    Sensors.Sensor {
++        id: memoryPercentSensor
++        sensorId: "memory/physical/usedPercent"
++        enabled: root.kickoff.expanded
++        updateRateLimit: 1000
++    }
++
++    Sensors.Sensor {
++        id: diskUsageSensor
++        sensorId: "disk/all/usedPercent"
++        enabled: root.kickoff.expanded
++        updateRateLimit: 1000
++    }
++
++    Sensors.Sensor {
++        id: networkDownloadSensor
++        sensorId: "network/all/downloadBits"
++        enabled: root.kickoff.expanded
++        updateRateLimit: 1000
++    }
++
++    Sensors.Sensor {
++        id: networkUploadSensor
++        sensorId: "network/all/uploadBits"
++        enabled: root.kickoff.expanded
++        updateRateLimit: 1000
++    }
++
++    function sensorValue(sensor: Sensors.Sensor): double {
++        if (sensor.status !== Sensors.Sensor.Ready || sensor.value === undefined || sensor.value === null) {
++            return NaN
++        }
++        const value = Number(sensor.value)
++        return Number.isFinite(value) ? value : NaN
++    }
++
++    function percentText(sensor: Sensors.Sensor): string {
++        const value = sensorValue(sensor)
++        return Number.isFinite(value) ? `${Math.round(value)}%` : "—"
++    }
++
++    function networkRateText(sensor: Sensors.Sensor): string {
++        const bitsPerSecond = sensorValue(sensor)
++        if (!Number.isFinite(bitsPerSecond)) {
++            return "0.0 KB/s"
++        }
++        return `${(bitsPerSecond / 8192).toFixed(1)} KB/s`
++    }
++
++    function cpuMetric(): string {
++        const temperature = sensorValue(cpuTemperatureSensor)
++        if (Number.isFinite(temperature) && temperature > 0) {
++            return `${Math.round(temperature)}°C`
++        }
++        return "—"
++    }
++
++    function lockActionIndex(): int {
++        const role = sessionActionsModel.KItemModels.KRoleNames.role("favoriteId")
++        for (let row = 0; row < sessionActionsModel.count; ++row) {
++            if (sessionActionsModel.data(sessionActionsModel.index(row, 0), role) === "lock-screen") {
++                return row
++            }
++        }
++        return -1
++    }
++
++    function triggerLock(): void {
++        const index = lockActionIndex()
++        if (index >= 0) {
++            sessionActionsModel.trigger(index)
++        }
++    }
++
++    Rectangle {
++        anchors.fill: parent
++        color: "#0A0D13"
++        topLeftRadius: 0
++        topRightRadius: 8
++        bottomLeftRadius: 0
++        bottomRightRadius: 8
++    }
++
++    ColumnLayout {
++        id: panelColumn
++        anchors.fill: parent
++        anchors.leftMargin: 14
++        anchors.rightMargin: 14
++        anchors.topMargin: 14
++        anchors.bottomMargin: 14
++        spacing: 12
++
++        Item {
++            id: profileHeader
++            Layout.fillWidth: true
++            Layout.preferredHeight: profileColumn.implicitHeight + 12
++
++            ColumnLayout {
++                id: profileColumn
++                anchors.fill: parent
++                anchors.topMargin: 4
++                spacing: 6
++
++                Rectangle {
++                    Layout.alignment: Qt.AlignHCenter
++                    Layout.preferredWidth: 88
++                    Layout.preferredHeight: 88
++                    radius: width / 2
++                    color: "transparent"
++                    border.color: "#8A6FA8"
++                    border.width: 2
++
++                    Rectangle {
++                        anchors.fill: parent
++                        anchors.margins: 5
++                        radius: width / 2
++                        color: root.elevatedColor
++                        clip: true
++
++                        Image {
++                            id: faceImage
++                            anchors.fill: parent
++                            source: root.userAvatarUrl
++                            cache: false
++                            fillMode: Image.PreserveAspectCrop
++                            visible: status === Image.Ready
++                        }
++
++                        Kirigami.Icon {
++                            anchors.centerIn: parent
++                            width: 44
++                            height: 44
++                            source: "user"
++                            color: root.mutedColor
++                            visible: faceImage.status !== Image.Ready
++                        }
++                    }
++                }
++
++                PC3.Label {
++                    Layout.fillWidth: true
++                    text: root.userDisplayName
++                    color: root.foregroundColor
++                    font.bold: true
++                    font.pixelSize: 16
++                    horizontalAlignment: Text.AlignHCenter
++                    elide: Text.ElideRight
++                }
++
++                PC3.Label {
++                    Layout.fillWidth: true
++                    text: root.userAddress
++                    color: root.mutedColor
++                    font: Kirigami.Theme.smallFont
++                    horizontalAlignment: Text.AlignHCenter
++                    elide: Text.ElideRight
++                }
++            }
++
++            PC3.ToolButton {
++                id: lockButton
++                anchors.top: parent.top
++                anchors.right: parent.right
++                implicitWidth: 34
++                implicitHeight: 34
++                enabled: root.lockAvailable
++                icon.name: "system-lock-screen"
++                icon.width: 18
++                icon.height: 18
++                icon.color: lockButton.hovered ? root.foregroundColor : root.mutedColor
++                text: i18nc("@action:button", "Lock screen")
++                display: PC3.AbstractButton.IconOnly
++                onClicked: root.triggerLock()
++
++                background: Rectangle {
++                    radius: 10
++                    color: lockButton.hovered ? "#252D3B" : root.cardColor
++                    border.color: "#252C38"
++                    border.width: 1
++                }
++
++                PC3.ToolTip.text: text
++                PC3.ToolTip.delay: Kirigami.Units.toolTipDelay
++                PC3.ToolTip.visible: hovered
++            }
++
++            Rectangle {
++                anchors.left: parent.left
++                anchors.right: parent.right
++                anchors.bottom: parent.bottom
++                height: 1
++                color: "#14FFFFFF"
++            }
++        }
++
++        Rectangle {
++            id: systemCard
++            Layout.fillWidth: true
++            Layout.preferredHeight: systemLayout.implicitHeight + 28
++            color: root.cardColor
++            radius: 14
++            border.color: "#252C38"
++            border.width: 1
++
++            ColumnLayout {
++                id: systemLayout
++                anchors.fill: parent
++                anchors.margins: 14
++                spacing: 9
++
++                RowLayout {
++                    Layout.fillWidth: true
++                    spacing: 8
++
++                    Image {
++                        Layout.preferredWidth: 16
++                        Layout.preferredHeight: 16
++                        source: "archlinux.svg"
++                        sourceSize.width: 32
++                        sourceSize.height: 32
++                        fillMode: Image.PreserveAspectFit
++                        opacity: 0.65
++                    }
++
++                    PC3.Label {
++                        Layout.fillWidth: true
++                        text: i18nc("@title:group", "System")
++                        color: root.foregroundColor
++                        font.bold: true
++                    }
++
++                    PC3.Label {
++                        text: root.cpuMetric()
++                        color: root.mutedColor
++                        font.bold: true
++                    }
++
++                    Kirigami.Icon {
++                        Layout.preferredWidth: 12
++                        Layout.preferredHeight: 12
++                        source: "go-next"
++                        color: root.mutedColor
++                        animated: false
++                    }
++                }
++
++                component MetricRow: RowLayout {
++                    required property string label
++                    required property string value
++                    Layout.fillWidth: true
++                    spacing: 8
++
++                    PC3.Label {
++                        Layout.fillWidth: true
++                        text: parent.label
++                        color: root.mutedColor
++                        elide: Text.ElideRight
++                    }
++
++                    PC3.Label {
++                        text: parent.value
++                        color: root.foregroundColor
++                        font.family: "monospace"
++                        font.pixelSize: Kirigami.Theme.smallFont.pixelSize
++                        horizontalAlignment: Text.AlignRight
++                    }
++                }
++
++                MetricRow {
++                    label: i18nc("@label:system telemetry", "Uptime")
++                    value: root.uptimeText()
++                }
++                MetricRow {
++                    label: i18nc("@label:system telemetry", "Memory")
++                    value: root.percentText(memoryPercentSensor)
++                }
++                MetricRow {
++                    label: i18nc("@label:system telemetry", "Disk")
++                    value: root.percentText(diskUsageSensor)
++                }
++                MetricRow {
++                    spacing: 4
++                    label: i18nc("@label:system telemetry", "Network")
++                    value: `↓ ${root.networkRateText(networkDownloadSensor)} ↑ ${root.networkRateText(networkUploadSensor)}`
++                }
++            }
++        }
++
++        Rectangle {
++            id: mediaCard
++            Layout.fillWidth: true
++            Layout.preferredHeight: mediaColumn.implicitHeight + 28
++            color: root.cardColor
++            radius: 14
++            border.color: "#252C38"
++            border.width: 1
++
++            ColumnLayout {
++                id: mediaColumn
++                anchors.fill: parent
++                anchors.margins: 14
++                spacing: 12
++
++                RowLayout {
++                    Layout.fillWidth: true
++                    spacing: 12
++
++                    Rectangle {
++                        Layout.preferredWidth: 50
++                        Layout.preferredHeight: 50
++                        radius: 10
++                        color: root.elevatedColor
++                        clip: true
++
++                        Image {
++                            id: albumArt
++                            anchors.fill: parent
++                            source: root.currentPlayer ? root.currentPlayer.artUrl : ""
++                            fillMode: Image.PreserveAspectCrop
++                            visible: status === Image.Ready
++                        }
++
++                        Kirigami.Icon {
++                            anchors.centerIn: parent
++                            width: 22
++                            height: 22
++                            source: "audio-x-generic"
++                            color: root.mutedColor
++                            visible: !root.currentPlayer || albumArt.status !== Image.Ready
++                        }
++                    }
++
++                    ColumnLayout {
++                        Layout.fillWidth: true
++                        Layout.rightMargin: 6
++                        spacing: 3
++
++                        PC3.Label {
++                            Layout.fillWidth: true
++                            text: root.mediaTitle
++                            color: root.foregroundColor
++                            font.bold: true
++                            elide: Text.ElideRight
++                            maximumLineCount: 1
++                        }
++
++                        PC3.Label {
++                            Layout.fillWidth: true
++                            text: root.mediaArtist
++                            color: root.mutedColor
++                            font: Kirigami.Theme.smallFont
++                            elide: Text.ElideRight
++                            maximumLineCount: 1
++                        }
++                    }
++                }
++
++                RowLayout {
++                    Layout.alignment: Qt.AlignHCenter
++                    spacing: 22
++
++                    PC3.ToolButton {
++                        enabled: root.currentPlayer?.canGoPrevious ?? false
++                        icon.name: "media-skip-backward"
++                        icon.width: 18
++                        icon.height: 18
++                        icon.color: enabled ? root.foregroundColor : root.mutedColor
++                        text: i18nc("@action:button", "Previous track")
++                        display: PC3.AbstractButton.IconOnly
++                        implicitWidth: 36
++                        implicitHeight: 36
++                        onClicked: root.currentPlayer?.Previous()
++                        PC3.ToolTip.text: text
++                        PC3.ToolTip.delay: Kirigami.Units.toolTipDelay
++                        PC3.ToolTip.visible: hovered
++                    }
++
++                    PC3.ToolButton {
++                        enabled: root.currentPlayer
++                            ? (root.currentPlayer.playbackStatus === Mpris.PlaybackStatus.Playing
++                                ? root.currentPlayer.canPause
++                                : root.currentPlayer.canPlay)
++                            : false
++                        icon.name: root.currentPlayer?.playbackStatus === Mpris.PlaybackStatus.Playing
++                            ? "media-playback-pause"
++                            : "media-playback-start"
++                        icon.width: 20
++                        icon.height: 20
++                        icon.color: "#F1EDFF"
++                        text: root.currentPlayer?.playbackStatus === Mpris.PlaybackStatus.Playing
++                            ? i18nc("@action:button", "Pause")
++                            : i18nc("@action:button", "Play")
++                        display: PC3.AbstractButton.IconOnly
++                        implicitWidth: 46
++                        implicitHeight: 46
++                        onClicked: {
++                            if (root.currentPlayer.playbackStatus === Mpris.PlaybackStatus.Playing) {
++                                root.currentPlayer.Pause()
++                            } else {
++                                root.currentPlayer.Play()
++                            }
++                        }
++
++                        background: Rectangle {
++                            radius: width / 2
++                            color: "#6F5DA8"
++                        }
++
++                        PC3.ToolTip.text: text
++                        PC3.ToolTip.delay: Kirigami.Units.toolTipDelay
++                        PC3.ToolTip.visible: hovered
++                    }
++
++                    PC3.ToolButton {
++                        enabled: root.currentPlayer?.canGoNext ?? false
++                        icon.name: "media-skip-forward"
++                        icon.width: 18
++                        icon.height: 18
++                        icon.color: enabled ? root.foregroundColor : root.mutedColor
++                        text: i18nc("@action:button", "Next track")
++                        display: PC3.AbstractButton.IconOnly
++                        implicitWidth: 36
++                        implicitHeight: 36
++                        onClicked: root.currentPlayer?.Next()
++                        PC3.ToolTip.text: text
++                        PC3.ToolTip.delay: Kirigami.Units.toolTipDelay
++                        PC3.ToolTip.visible: hovered
++                    }
++                }
++            }
++        }
++
++        Item {
++            Layout.fillHeight: true
++            Layout.minimumHeight: 0
++        }
++
++        Rectangle {
++            Layout.fillWidth: true
++            Layout.preferredHeight: 66
++            color: "#11151C"
++            radius: 14
++            border.color: "#252C38"
++            border.width: 1
++
++            RowLayout {
++                anchors.centerIn: parent
++                spacing: 12
++
++                Repeater {
++                    model: sessionButtonsModel
++
++                    delegate: PC3.ToolButton {
++                        id: sessionButton
++                        required property int index
++                        required property var model
++                        readonly property string actionId: model.favoriteId
++
++                        Layout.preferredWidth: 48
++                        Layout.preferredHeight: 48
++                        implicitWidth: 48
++                        implicitHeight: 48
++                        icon.name: actionId === "logout" ? "go-previous" : model.decoration
++                        icon.width: 20
++                        icon.height: 20
++                        icon.color: root.foregroundColor
++                        text: model.display
++                        display: PC3.AbstractButton.IconOnly
++                        onClicked: sessionButtonsModel.trigger(index)
++
++                        background: Rectangle {
++                            radius: 12
++                            color: sessionButton.hovered ? "#292337" : "#1C1B24"
++                            border.color: sessionButton.hovered ? "#4D3E73" : "#2A3140"
++                            border.width: 1
++                        }
++
++                        PC3.ToolTip.text: text
++                        PC3.ToolTip.delay: Kirigami.Units.toolTipDelay
++                        PC3.ToolTip.visible: hovered
++                    }
++                }
++            }
++        }
++    }
++}
+diff --git a/applets/kickoff/KickoffListDelegate.qml b/applets/kickoff/KickoffListDelegate.qml
+index 4e3d57f..2f80da0 100644
+--- a/applets/kickoff/KickoffListDelegate.qml
++++ b/applets/kickoff/KickoffListDelegate.qml
+@@ -23,6 +23,7 @@ AbstractKickoffItemDelegate {
+     id: root
+ 
+     property bool compact: Plasmoid.configuration.compactMode
++    property bool iconRailItem: false
+ 
+     leftPadding: KickoffSingleton.listItemMetrics.margins.left
+         + (mirrored ? KickoffSingleton.fontMetrics.descent : 0)
+@@ -49,7 +50,7 @@ AbstractKickoffItemDelegate {
+             id: icon
+             implicitWidth: root.icon.width
+             implicitHeight: root.icon.height
+-            Layout.alignment: Qt.AlignLeft | Qt.AlignVCenter
++            Layout.alignment: root.iconRailItem ? Qt.AlignHCenter | Qt.AlignVCenter : Qt.AlignLeft | Qt.AlignVCenter
+ 
+             animated: false
+             selected: root.iconAndLabelsShouldlookSelected
+@@ -59,7 +60,7 @@ AbstractKickoffItemDelegate {
+         Item {
+             id: gridLayoutWrapper // exists to break implicitWidth propagation
+ 
+-            implicitHeight: gridLayout.implicitHeight
++            implicitHeight: root.iconRailItem ? 0 : gridLayout.implicitHeight
+             Layout.fillWidth: true
+ 
+             GridLayout {
+@@ -68,7 +69,7 @@ AbstractKickoffItemDelegate {
+                 readonly property color textColor: root.iconAndLabelsShouldlookSelected ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
+ 
+                 anchors.fill: parent
+-                visible: !root.removalPlaceholderActive
++                visible: !root.removalPlaceholderActive && !root.iconRailItem
+ 
+                 rows: root.compact ? 1 : 2
+                 columns: root.compact ? 2 : 1
+@@ -128,6 +129,10 @@ AbstractKickoffItemDelegate {
+         }
+     }
+ 
++    PC3.ToolTip.text: root.iconRailItem ? root.text : ""
++    PC3.ToolTip.delay: Kirigami.Units.toolTipDelay
++    PC3.ToolTip.visible: root.iconRailItem && hovered
++
+     Loader {
+         id: separatorLoader
+ 
+diff --git a/applets/kickoff/KickoffListView.qml b/applets/kickoff/KickoffListView.qml
+index f65db42..9a2e8eb 100644
+--- a/applets/kickoff/KickoffListView.qml
++++ b/applets/kickoff/KickoffListView.qml
+@@ -36,6 +36,7 @@ EmptyPage {
+ 
+     property bool mainContentView: false
+     property bool hasSectionView: false
++    property bool iconRail: false
+ 
+     /**
+      * Request showing the section view
+@@ -45,7 +46,10 @@ EmptyPage {
+     clip: view.height < view.contentHeight
+ 
+     header: MouseArea {
+-        implicitHeight: KickoffSingleton.listItemMetrics.margins.top
++        id: headerMouseArea
++        implicitHeight: root.iconRail
++            ? 0
++            : KickoffSingleton.listItemMetrics.margins.top
+         hoverEnabled: root.mainContentView || Plasmoid.configuration.switchCategoryOnHover
+         onEntered: {
+             if (containsMouse) {
+@@ -56,6 +60,7 @@ EmptyPage {
+                 }
+             }
+         }
++
+     }
+ 
+     footer: MouseArea {
+@@ -138,6 +143,7 @@ EmptyPage {
+ 
+         delegate: KickoffListDelegate {
+             width: view.availableWidth
++            iconRailItem: root.iconRail
+         }
+ 
+         // The selected category and the hovered category can be adjacent, and their highlights touch and
+diff --git a/applets/kickoff/KickoffOverviewDelegate.qml b/applets/kickoff/KickoffOverviewDelegate.qml
+new file mode 100644
+index 0000000..1db9795
+--- /dev/null
++++ b/applets/kickoff/KickoffOverviewDelegate.qml
+@@ -0,0 +1,60 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later */
++
++pragma ComponentBehavior: Bound
++
++import QtQuick
++import QtQuick.Layouts
++import org.kde.plasma.components as PC3
++import org.kde.kirigami as Kirigami
++
++AbstractKickoffItemDelegate {
++    id: root
++
++    leftPadding: Kirigami.Units.mediumSpacing
++    rightPadding: Kirigami.Units.mediumSpacing
++    topPadding: Kirigami.Units.smallSpacing
++    bottomPadding: Kirigami.Units.smallSpacing
++
++    contentItem: RowLayout {
++        spacing: 12
++
++        Kirigami.Icon {
++            Layout.preferredWidth: 30
++            Layout.preferredHeight: 30
++            source: root.decoration || root.icon.name || root.icon.source
++            animated: false
++            selected: false
++        }
++
++        ColumnLayout {
++            Layout.fillWidth: true
++            spacing: 0
++
++            PC3.Label {
++                Layout.fillWidth: true
++                text: root.text
++                color: "#E6EDF3"
++                font.bold: true
++                elide: Text.ElideRight
++                maximumLineCount: 1
++            }
++
++            PC3.Label {
++                Layout.fillWidth: true
++                text: root.description
++                visible: text.length > 0
++                color: "#9AA7B7"
++                font: Kirigami.Theme.smallFont
++                elide: Text.ElideRight
++                maximumLineCount: 1
++            }
++        }
++    }
++
++    background: Rectangle {
++        radius: 10
++        color: root.mouseArea.containsMouse ? "#1C222D" : "transparent"
++        border.color: root.mouseArea.containsMouse ? "#2D3442" : "transparent"
++        border.width: 1
++    }
++}
+diff --git a/applets/kickoff/KickoffPinnedDelegate.qml b/applets/kickoff/KickoffPinnedDelegate.qml
+new file mode 100644
+index 0000000..a64f276
+--- /dev/null
++++ b/applets/kickoff/KickoffPinnedDelegate.qml
+@@ -0,0 +1,36 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later */
++
++pragma ComponentBehavior: Bound
++
++import QtQuick
++import org.kde.kirigami as Kirigami
++
++AbstractKickoffItemDelegate {
++    id: root
++
++    leftPadding: 0
++    rightPadding: 0
++    topPadding: 0
++    bottomPadding: 0
++    hoverEnabled: true
++
++    contentItem: Item {
++        Kirigami.Icon {
++            anchors.centerIn: parent
++            width: 40
++            height: 40
++            source: root.decoration || root.icon.name || root.icon.source
++            animated: false
++            selected: false
++        }
++    }
++
++    // Icons sit cleanly on the popup background; a soft rounded pill
++    // only appears on hover.
++    background: Rectangle {
++        radius: 14
++        color: root.hovered ? "#141A24" : "transparent"
++        border.width: root.hovered ? 1 : 0
++        border.color: "#2D3442"
++    }
++}
+diff --git a/applets/kickoff/NormalPage.qml b/applets/kickoff/NormalPage.qml
+index 6a2161d..ca5b45c 100644
+--- a/applets/kickoff/NormalPage.qml
++++ b/applets/kickoff/NormalPage.qml
+@@ -6,49 +6,20 @@
+ pragma ComponentBehavior: Bound
+ 
+ import QtQuick
+-import QtQuick.Templates as T
++import org.kde.kirigami as Kirigami
+ 
+ EmptyPage {
+     id: root
+-    property real preferredSideBarWidth: Math.max(footer.tabBar.implicitWidth, applicationsPage.implicitSideBarWidth)
++    property real preferredSideBarWidth: 60
+ 
+     contentItem: HorizontalStackView {
+         id: stackView
+         focus: true
+-        reverseTransitions: footer.tabBar.currentIndex === 1
+         initialItem: ApplicationsPage {
+             id: applicationsPage
+-            preferredSideBarWidth: root.preferredSideBarWidth + kickoff.backgroundMetrics.leftPadding
+-        }
+-        Component {
+-            id: placesPage
+-            PlacesPage {
+-                preferredSideBarWidth: root.preferredSideBarWidth + kickoff.backgroundMetrics.leftPadding
+-                preferredSideBarHeight: applicationsPage.implicitSideBarHeight
+-            }
+-        }
+-        Connections {
+-            target: footer.tabBar
+-            function onCurrentIndexChanged() {
+-                if (footer.tabBar.currentIndex === 0) {
+-                    stackView.replace(applicationsPage)
+-                } else if (footer.tabBar.currentIndex === 1) {
+-                    stackView.replace(placesPage)
+-                }
+-            }
++            preferredSideBarWidth: root.preferredSideBarWidth
+         }
+     }
+ 
+-    footer: Footer {
+-        id: footer
+-        preferredTabBarWidth: root.preferredSideBarWidth
+-        Binding {
+-            target: kickoff
+-            property: "footer"
+-            value: footer
+-            restoreMode: Binding.RestoreBinding
+-        }
+-        // Eat down events to prevent them from reaching the contentArea or searchField
+-        Keys.onDownPressed: event => {}
+-    }
++    footer: null
+ }
+diff --git a/applets/kickoff/archlinux.svg b/applets/kickoff/archlinux.svg
+new file mode 100644
+index 0000000..cfa208f
+--- /dev/null
++++ b/applets/kickoff/archlinux.svg
+@@ -0,0 +1 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#d8c8ff" d="M11.39.605C10.376 3.092 9.764 4.72 8.635 7.132c.693.734 1.543 1.589 2.923 2.554-1.484-.61-2.496-1.224-3.252-1.86C6.86 10.842 4.596 15.138 0 23.395c3.612-2.085 6.412-3.37 9.021-3.862a6.61 6.61 0 01-.171-1.547l.003-.115c.058-2.315 1.261-4.095 2.687-3.973 1.426.12 2.534 2.096 2.478 4.409a6.52 6.52 0 01-.146 1.243c2.58.505 5.352 1.787 8.914 3.844-.702-1.293-1.33-2.459-1.929-3.57-.943-.73-1.926-1.682-3.933-2.713 1.38.359 2.367.772 3.137 1.234-6.09-11.334-6.582-12.84-8.67-17.74z"/></svg>
